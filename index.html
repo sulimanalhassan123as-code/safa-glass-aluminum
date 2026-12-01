@@ -1,6 +1,22 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+/* VISITOR TRACKING v8 - runs from head so it always fires, even if later scripts fail */
+(function(){
+  try {
+    var vid = localStorage.getItem('safa_vid');
+    if (!vid) { vid = 'v-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8); localStorage.setItem('safa_vid', vid); }
+    var payload = JSON.stringify({ action:'log', session_id:vid, page:'home', referrer:document.referrer || 'direct', ua:(navigator.userAgent||'').slice(0,200) });
+    var URL = 'https://zola-0cd423e5.base44.app/functions/safaVisitLog';
+    if (navigator.sendBeacon) {
+      try { if (navigator.sendBeacon(URL, new Blob([payload], {type:'text/plain;charset=UTF-8'}))) return; } catch(e){}
+    }
+    fetch(URL, { method:'POST', headers:{'Content-Type':'application/json'}, body:payload, keepalive:true }).catch(function(){});
+  } catch (e) {}
+})();
+</script>
+
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Safa Glass &amp; Aluminum — Quality Fabrication, Ghana</title>
@@ -1007,19 +1023,7 @@ async function onHousePhoto(input){
   }
 }
 
-/* ================================================================
-   VISITOR TRACKING (v7) — counts unique visitors for the admin portal
-   ================================================================ */
-(function(){
-  try {
-    var vid = localStorage.getItem('safa_vid');
-    if (!vid) { vid = 'v-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8); localStorage.setItem('safa_vid', vid); }
-    fetch('https://zola-0cd423e5.base44.app/functions/safaVisitLog', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'log', session_id: vid, page: 'home', referrer: document.referrer || 'direct', ua: navigator.userAgent.slice(0, 200) })
-    }).catch(function(){});
-  } catch (e) {}
-})();
+
 </script>
 
 <script>
