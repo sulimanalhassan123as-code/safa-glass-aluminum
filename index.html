@@ -314,6 +314,8 @@
   .rv{ opacity:1; transform:none; filter:none; }
   .section-title::after{ transform:scaleX(1); }
 }
+
+    .msg-time { display:block; font-size:.56rem; font-weight:700; opacity:.55; margin-top:5px; text-align:right; letter-spacing:.02em; }
 </style>
 </head>
 <body data-theme="white">
@@ -684,7 +686,14 @@ let chatMem = [];
 try { chatMem = JSON.parse(localStorage.getItem('safa_chat_history') || '[]') || []; } catch(e){ chatMem = []; }
 function saveChatMem(){ try { localStorage.setItem('safa_chat_history', JSON.stringify(chatMem.slice(-200))); } catch(e){} }
 
-function addMsgEl(role, text){
+function fmtChatTime(v){
+  try {
+    var d = v ? new Date(v) : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    return d.toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
+  } catch(e){ return ''; }
+}
+function addMsgEl(role, text, ts){
   const d = document.createElement('div');
   if (role === 'owner'){ d.className = 'msg bot'; d.innerHTML = '<div style="font-size:.6rem;font-weight:800;color:#10b981;margin-bottom:3px;">SULEIMAN — SAFA SPECIALIST</div>' + esc(text); }
   else if (role === 'system'){ d.className = 'msg bot'; d.style.fontStyle = 'italic'; d.textContent = text; }
@@ -703,6 +712,10 @@ function addMsgEl(role, text){
       d.appendChild(img);
     }
   }
+  var stamp = document.createElement('span');
+  stamp.className = 'msg-time';
+  stamp.textContent = fmtChatTime(ts);
+  d.appendChild(stamp);
   chatLog.appendChild(d); chatLog.scrollTop = chatLog.scrollHeight;
 }
 function setChatStatus(status){
@@ -716,14 +729,14 @@ function setChatStatus(status){
 }
 function renderSession(msgs, status){
   chatLog.innerHTML = '';
-  msgs.forEach(m => addMsgEl(m.role, m.text));
-  chatMem = msgs.map(m => ({ role: m.role, text: m.text }));
+  msgs.forEach(m => addMsgEl(m.role, m.text, m.created_date));
+  chatMem = msgs.map(m => ({ role: m.role, text: m.text, ts: m.created_date }));
   saveChatMem();
   setChatStatus(status);
   chatLog.scrollTop = chatLog.scrollHeight;
 }
 /* v4 — instantly restore the past chat from the phone */
-if (chatMem.length){ chatMem.forEach(m => addMsgEl(m.role, m.text)); lastCount = chatMem.length; }
+if (chatMem.length){ chatMem.forEach(m => addMsgEl(m.role, m.text, m.ts)); lastCount = chatMem.length; }
 
 async function pollChat(){
   if (chatBusy) return;
@@ -755,8 +768,8 @@ async function sendChat(){
   const inp = document.getElementById('chatInput');
   const msg = inp.value.trim(); if (!msg || chatBusy) return;
   inp.value = '';
-  addMsgEl('customer', msg);
-  chatMem.push({ role: 'customer', text: msg }); saveChatMem();
+  addMsgEl('customer', msg, new Date().toISOString());
+  chatMem.push({ role: 'customer', text: msg, ts: new Date().toISOString() }); saveChatMem();
   /* SAFA ALARM: first message from this visitor = new lead */
   if (!localStorage.getItem('safa_alarm_lead')){ localStorage.setItem('safa_alarm_lead','1'); raiseAlarm('new_lead', msg); }
   document.getElementById('chips').style.display = 'none';
@@ -768,7 +781,7 @@ async function sendChat(){
       body: JSON.stringify({ message: msg, session_id: chatSid })});
     const d = await r.json();
     t.remove();
-    if (d.reply && !d.handover){ addMsgEl('ai', d.reply); chatMem.push({ role: 'ai', text: d.reply }); saveChatMem(); }
+    if (d.reply && !d.handover){ var nowIso = new Date().toISOString(); addMsgEl('ai', d.reply, nowIso); chatMem.push({ role: 'ai', text: d.reply, ts: nowIso }); saveChatMem(); }
     /* SAFA ALARM: the no-price rule answered = customer asking for a price */
     if (d.source === 'rule') raiseAlarm('price_request', msg);
   } catch(e){ t.remove(); addMsgEl('ai', "Connection problem — please WhatsApp us on 0599 931 348."); }
@@ -785,7 +798,7 @@ async function requestOwner(){
       body: JSON.stringify({ request_owner: true, session_id: chatSid, message: 'I would like to talk to a specialist please' })});
     const d = await r.json();
     t.remove();
-    if (d.reply){ addMsgEl('ai', d.reply); chatMem.push({ role: 'ai', text: d.reply }); saveChatMem(); }
+    if (d.reply){ var nowIso2 = new Date().toISOString(); addMsgEl('ai', d.reply, nowIso2); chatMem.push({ role: 'ai', text: d.reply, ts: nowIso2 }); saveChatMem(); }
   } catch(e){ t.remove(); addMsgEl('ai', "Please WhatsApp 0599 931 348 instead."); }
   chatBusy = false;
   syncChat();
