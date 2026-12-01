@@ -1,5 +1,5 @@
 /* Safa Glass v26 - network-first for pages so new trackers and fixes always land */
-const CACHE = 'safa-glass-v26';
+const CACHE = 'safa-glass-v27';
 const CORE = [
   './', './index.html', './manifest.json',
   './assets/hero-building.png', './assets/louvre.png', './assets/partition.png',

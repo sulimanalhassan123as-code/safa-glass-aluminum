@@ -2,48 +2,56 @@
 <html lang="en">
 <head>
 <script>
-/* VISITOR TRACKING v9 - head level, rich details: device, city, referrer, time */
+/* VISITOR TRACKING v10 - storage-safe: works even when the browser blocks localStorage
+   (WhatsApp in-app browser, private mode), which is why visits were going uncounted. */
 (function(){
+  function store(key, val){
+    try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); return val; }
+    catch(e){ return null; }
+  }
+  var vid = store('safa_vid');
+  if (!vid) {
+    vid = 'v-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    store('safa_vid', vid);
+  }
+  var ua = navigator.userAgent || '';
+  var dev = /Android/i.test(ua) ? 'Android phone'
+          : /iPhone/i.test(ua) ? 'iPhone'
+          : /iPad|Tablet/i.test(ua) ? 'Tablet'
+          : /Windows/i.test(ua) ? 'Windows PC'
+          : /Mac/i.test(ua) ? 'Mac'
+          : /Linux/i.test(ua) ? 'Linux' : 'Device';
+  var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch(e){}
+  var chatSid = store('safa_chat_sid') || '';
+  var geo = null; try { geo = JSON.parse(store('safa_geo') || 'null'); } catch(e){ geo = null; }
+  if (geo && (Date.now() - geo.t) > 604800000) geo = null;
+
+  function send(country, city){
+    var payload = JSON.stringify({
+      action:'log', session_id: vid, page:'home',
+      referrer: document.referrer || 'direct',
+      ua: ua.slice(0,200), country: country || '', city: city || '',
+      device: dev, screen: (window.screen ? screen.width + 'x' + screen.height : ''),
+      tz: tz, lang: navigator.language || '', chat_sid: chatSid
+    });
+    var URL = 'https://zola-0cd423e5.base44.app/functions/safaVisitRich';
+    try {
+      if (navigator.sendBeacon && navigator.sendBeacon(URL, new Blob([payload], {type:'text/plain;charset=UTF-8'}))) return;
+    } catch(e){}
+    try { fetch(URL, { method:'POST', headers:{'Content-Type':'application/json'}, body:payload, keepalive:true }).catch(function(){}); } catch(e){}
+  }
+
+  if (geo) { send(geo.c, geo.ci); return; }
+  var done = false;
+  var t = setTimeout(function(){ if (!done) { done = true; send('', ''); } }, 1500);
   try {
-    var vid = localStorage.getItem('safa_vid');
-    if (!vid) { vid = 'v-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8); localStorage.setItem('safa_vid', vid); }
-    var ua = navigator.userAgent || '';
-    var dev = /Android/i.test(ua) ? 'Android phone'
-            : /iPhone/i.test(ua) ? 'iPhone'
-            : /iPad|Tablet/i.test(ua) ? 'Tablet'
-            : /Windows/i.test(ua) ? 'Windows PC'
-            : /Macintosh/i.test(ua) ? 'Mac'
-            : /Linux/i.test(ua) ? 'Linux' : 'Device';
-    var tz = '';
-    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch(e){}
-    var chatSid = '';
-    try { chatSid = localStorage.getItem('safa_chat_sid') || ''; } catch(e){}
-    var URLX = 'https://zola-0cd423e5.base44.app/functions/safaVisitRich';
-
-    function send(country, city){
-      var payload = JSON.stringify({
-        action:'log', session_id: vid, page:'home', referrer: document.referrer || 'direct',
-        ua: ua.slice(0,200), country: country || '', city: city || '', device: dev,
-        screen: (window.screen ? screen.width + 'x' + screen.height : ''),
-        tz: tz, lang: navigator.language || '', chat_sid: chatSid
-      });
-      try { if (navigator.sendBeacon && navigator.sendBeacon(URLX, new Blob([payload], {type:'text/plain;charset=UTF-8'}))) return; } catch(e){}
-      fetch(URLX, { method:'POST', headers:{'Content-Type':'application/json'}, body: payload, keepalive:true }).catch(function(){});
-    }
-
-    var geo = null;
-    try { geo = JSON.parse(localStorage.getItem('safa_geo') || 'null'); } catch(e){}
-    if (geo && geo.t && (Date.now() - geo.t) < 604800000) { send(geo.c, geo.ci); return; }
-
-    var done = false;
-    var t = setTimeout(function(){ if (!done) { done = true; send('', ''); } }, 1500);
     fetch('https://ipapi.co/json/', { cache:'no-store' }).then(function(r){ return r.json(); }).then(function(g){
       if (done) return; done = true; clearTimeout(t);
       var c = g.country_name || '', ci = g.city || '';
-      try { localStorage.setItem('safa_geo', JSON.stringify({c:c, ci:ci, t:Date.now()})); } catch(e){}
+      store('safa_geo', JSON.stringify({ c:c, ci:ci, t:Date.now() }));
       send(c, ci);
     }).catch(function(){ if (!done) { done = true; clearTimeout(t); send('', ''); } });
-  } catch (e) {}
+  } catch(e){ if (!done) { done = true; clearTimeout(t); send('', ''); } }
 })();
 </script>
 
