@@ -2,18 +2,15 @@
 <html lang="en">
 <head>
 <script>
-/* VISITOR TRACKING v10 - storage-safe: works even when the browser blocks localStorage
-   (WhatsApp in-app browser, private mode), which is why visits were going uncounted. */
+/* VISITOR TRACKING v11 - storage-safe, geo with two providers and a timezone fallback */
 (function(){
-  function store(key, val){
-    try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); return val; }
-    catch(e){ return null; }
-  }
-  var vid = store('safa_vid');
-  if (!vid) {
-    vid = 'v-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-    store('safa_vid', vid);
-  }
+  var store = {
+    get: function(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+    set: function(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+  };
+  var vid = store.get('safa_vid');
+  if (!vid) { vid = 'v-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8); store.set('safa_vid', vid); }
+
   var ua = navigator.userAgent || '';
   var dev = /Android/i.test(ua) ? 'Android phone'
           : /iPhone/i.test(ua) ? 'iPhone'
@@ -22,15 +19,23 @@
           : /Mac/i.test(ua) ? 'Mac'
           : /Linux/i.test(ua) ? 'Linux' : 'Device';
   var tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch(e){}
-  var chatSid = store('safa_chat_sid') || '';
-  var geo = null; try { geo = JSON.parse(store('safa_geo') || 'null'); } catch(e){ geo = null; }
-  if (geo && (Date.now() - geo.t) > 604800000) geo = null;
+  var chatSid = store.get('safa_chat_sid') || '';
+
+  var TZ_COUNTRY = {
+    'Africa/Accra':'Ghana','Africa/Lagos':'Nigeria','Africa/Abidjan':"Cote d'Ivoire",
+    'Africa/Lome':'Togo','Africa/Ouagadougou':'Burkina Faso','Africa/Bamako':'Mali',
+    'Africa/Dakar':'Senegal','Africa/Conakry':'Guinea','Africa/Freetown':'Sierra Leone',
+    'Africa/Monrovia':'Liberia','Africa/Luanda':'Angola','Africa/Nairobi':'Kenya',
+    'Africa/Johannesburg':'South Africa','Europe/London':'United Kingdom',
+    'America/New_York':'United States','America/Toronto':'Canada','Europe/Paris':'France'
+  };
+  function tzCountry(){ return TZ_COUNTRY[tz] || ''; }
 
   function send(country, city){
     var payload = JSON.stringify({
-      action:'log', session_id: vid, page:'home',
-      referrer: document.referrer || 'direct',
-      ua: ua.slice(0,200), country: country || '', city: city || '',
+      action:'log', session_id: vid, page: 'home',
+      referrer: document.referrer || 'direct', ua: ua.slice(0,200),
+      country: country || tzCountry(), city: city || '',
       device: dev, screen: (window.screen ? screen.width + 'x' + screen.height : ''),
       tz: tz, lang: navigator.language || '', chat_sid: chatSid
     });
@@ -38,20 +43,32 @@
     try {
       if (navigator.sendBeacon && navigator.sendBeacon(URL, new Blob([payload], {type:'text/plain;charset=UTF-8'}))) return;
     } catch(e){}
-    try { fetch(URL, { method:'POST', headers:{'Content-Type':'application/json'}, body:payload, keepalive:true }).catch(function(){}); } catch(e){}
+    fetch(URL, {method:'POST', headers:{'Content-Type':'application/json'}, body:payload, keepalive:true}).catch(function(){});
   }
 
-  if (geo) { send(geo.c, geo.ci); return; }
+  var cached = null;
+  try { cached = JSON.parse(store.get('safa_geo') || 'null'); } catch(e){}
+  if (cached && (Date.now() - cached.t) < 604800000) { send(cached.c, cached.ci); return; }
+
   var done = false;
-  var t = setTimeout(function(){ if (!done) { done = true; send('', ''); } }, 1500);
-  try {
-    fetch('https://ipapi.co/json/', { cache:'no-store' }).then(function(r){ return r.json(); }).then(function(g){
-      if (done) return; done = true; clearTimeout(t);
-      var c = g.country_name || '', ci = g.city || '';
-      store('safa_geo', JSON.stringify({ c:c, ci:ci, t:Date.now() }));
-      send(c, ci);
-    }).catch(function(){ if (!done) { done = true; clearTimeout(t); send('', ''); } });
-  } catch(e){ if (!done) { done = true; clearTimeout(t); send('', ''); } }
+  function finish(c, ci){
+    if (done) return; done = true;
+    if (c || ci) { try { store.set('safa_geo', JSON.stringify({c:c, ci:ci, t:Date.now()})); } catch(e){} }
+    send(c, ci);
+  }
+  setTimeout(function(){ finish('', ''); }, 1800);
+
+  function tryGeo(url, pick){
+    return fetch(url, {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(g){
+      var c = pick.c(g), ci = pick.ci(g);
+      if (c || ci) finish(c, ci);
+    });
+  }
+  tryGeo('https://ipapi.co/json/', {c:function(g){return g.country_name;}, ci:function(g){return g.city;}})
+    .catch(function(){
+      return tryGeo('https://ipwho.is/', {c:function(g){return g.country;}, ci:function(g){return g.city;}})
+        .catch(function(){ finish('', ''); });
+    });
 })();
 </script>
 
